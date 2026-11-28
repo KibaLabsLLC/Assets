@@ -1,0 +1,68 @@
+name: Extract splash
+
+on:
+  workflow_dispatch:
+    inputs:
+      archive:
+        description: "Path to the splash archive in the repo"
+        required: false
+        default: "assets/kibaos-plymouth-theme.tar.gz"
+        type: string
+  push:
+    paths:
+      - "assets/kibaos-plymouth-theme.tar.gz"
+      - ".github/workflows/extract-splash.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Resolve archive path
+        id: vars
+        run: |
+          ARCHIVE="${{ inputs.archive }}"
+          echo "archive=${ARCHIVE:-assets/kibaos-plymouth-theme.tar.gz}" >> "$GITHUB_OUTPUT"
+
+      - name: Verify archive exists
+        run: |
+          test -f "${{ steps.vars.outputs.archive }}" || {
+            echo "::error::Archive not found: ${{ steps.vars.outputs.archive }}"
+            exit 1
+          }
+
+      - name: Extract into Splash/
+        run: |
+          rm -rf Splash
+          mkdir -p Splash
+          # The archive's top-level folder (kibaos/) is stripped so files land directly in Splash/
+          tar -xzf "${{ steps.vars.outputs.archive }}" -C Splash --strip-components=1
+
+      - name: Validate theme
+        run: |
+          test -f Splash/kibaos.plymouth || {
+            echo "::error::kibaos.plymouth missing after extraction"
+            exit 1
+          }
+          test -f Splash/kibaos.script || {
+            echo "::error::kibaos.script missing after extraction"
+            exit 1
+          }
+          ls -la Splash
+
+      - name: Commit extracted files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A Splash
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "Extract splash into Splash/"
+            git push
+          fi
